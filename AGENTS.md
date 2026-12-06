@@ -119,7 +119,7 @@ directly, only through its own `Host{Services}` project.
   `main` publishes the base `<Version>` from `Directory.Build.props`, any other branch appends
   `-alpha.<run number>`).
 - `src/Laraue.Apps.Storage.Services` - core logic, not tied to gRPC: `FilesService` (upload with
-  dedup and quota, public URLs, references, usage), `Buckets` (`IFileBucket`: `S3FileBucket` for B2,
+  dedup and quota, public URLs, references, usage), `Buckets` (`IFileBucket`: `S3FileBucket` for R2,
   `LocalFileBucket` for tests), `PreviewMaker`,
   `StorageMetrics`. Invalid input is a `StorageValidationException` with an `Errors.resx` message.
 - `src/Laraue.Apps.Storage.InternalApiServices` - `StorageGrpcService` (wire <-> domain types,
@@ -138,7 +138,7 @@ directly, only through its own `Host{Services}` project.
   `MaxReceiveMessageSize` is 32 MB, since an upload is one message with the whole file.
 - `tests/Laraue.Apps.Storage.IntegrationTests` - a `WebApplicationFactory<Program>` host that hands
   back the real generated gRPC client over the in-memory `TestServer`. Files go to a temp folder
-  instead of B2 (`RecordingFileBucket`, which also remembers each object's headers), `Storage:PublicBaseUrl`
+  instead of R2 (`RecordingFileBucket`, which also remembers each object's headers), `Storage:PublicBaseUrl`
   is that folder's `file://` URL so files' URLs point into it, and `host.PublicHost` (`WebApiTestHost`)
   is the public host over the same folder.
   `using var testScope = host.CreateTestScope();` cleans the database and the folder; test classes are
@@ -153,11 +153,11 @@ Every file has one public, permanent URL: `{Storage:PublicBaseUrl}/{key}`, i.e.
   by id - the route takes a GUID (`{id:guid}`) and `PublicFilesService` reads only that key; anything else, a deleted file included, is 404.
   It always sends the whole file.
 - **Cloudflare** proxies `storage.laraue.com` and caches every response for a day (a cache rule makes the
-  extension-less originals cacheable too), so only cache misses reach the host and B2. Byte ranges
+  extension-less originals cacheable too), so only cache misses reach the host and R2. Byte ranges
   (video seeking) are served by Cloudflare from its cached copy. `storage_public_reads_total{result}`
   counts what reached the host.
-- **Why not a public bucket:** Backblaze only allows public buckets on accounts with a payment method.
-  The private bucket plus this host needs none, and the bucket key never leaves the server.
+- **Why not a public bucket:** the private bucket plus this host needs no public bucket settings, and the
+  bucket key never leaves the server.
 - **Access** is knowing the URL: its key holds the file's UUIDv7, which isn't guessable and is only
   learned from data a user could read - the same model as Boards' own `/api/files/{id}`, which checks no
   permission either.
@@ -165,20 +165,19 @@ Every file has one public, permanent URL: `{Storage:PublicBaseUrl}/{key}`, i.e.
   `inline` for images and videos (not SVG), otherwise `attachment; filename=...` with the stored name -
   so a deduplicated file keeps its first upload's name; and `public, max-age=86400`. The host adds
   `nosniff` and `Content-Security-Policy: sandbox; default-src 'none'`.
-- **Deleting** removes the object from B2 but purges nothing: Cloudflare and browsers may serve a
+- **Deleting** removes the object from R2 but purges nothing: Cloudflare and browsers may serve a
   deleted file for up to a day (the `max-age`), to whoever already has its URL. That window is accepted
   (2026-11-06) in exchange for no Cloudflare API token and no purge code.
 
 ## The bucket
 
-- A Backblaze B2 bucket of its own, separate from the restic backup bucket, reached through the
-  S3-compatible API (`AWSSDK.S3`). The bucket is **private**. Two application keys, both limited
-  to this bucket: the internal host's needs write, **list and delete** (B2 keeps every version of a file
-  by default, and a plain
-  `DeleteObject` only hides it (still stored and billed), so `S3FileBucket.Delete` lists and deletes
-  each version); the public host's only reads.
+- A Cloudflare R2 bucket of its own (BRD-400; moved from Backblaze B2), separate from the restic backup
+  bucket, reached through the S3-compatible API (`AWSSDK.S3`; endpoint `https://<account>.r2.cloudflarestorage.com`,
+  region `auto`). The bucket is **private**. Two access keys, both limited to this bucket: the internal
+  host's needs write and delete, the public host's only reads. R2 has no object versions, so
+  `S3FileBucket.Delete` is a plain `DeleteObject`.
 - The SDK's default CRC checksum headers are turned off (`WHEN_REQUIRED`) and payloads are signed in
-  one piece (`UseChunkEncoding = false`), for S3-compatible APIs that don't take them.
+  one piece (`UseChunkEncoding = false`), for S3-compatible APIs that may not take them.
 - Writes happen before the database commit, deletes after it: a failure leaves unused bytes behind
   (logged, counted), never a row pointing at missing content.
 
@@ -198,7 +197,7 @@ Settings `InternalApiHost` needs:
   validates it; for local runs set it to the local public host, `http://localhost:5565`, in
   `appsettings.Development.json`.
 - `Bucket:LocalDirectory` - tests and local runs without a bucket: files go to that folder instead of
-  B2 and the `Bucket:*` credentials aren't needed. Set the same folder for both hosts locally.
+  R2 and the `Bucket:*` credentials aren't needed. Set the same folder for both hosts locally.
 
 Settings `WebApiHost` needs: `Bucket:*` with the **read-only** key (validated in production), or
 `Bucket:LocalDirectory` locally; `Urls` (committed as `http://localhost:5565`).
@@ -230,11 +229,11 @@ conventions as Feedback/Identity/Billing: labels are low-cardinality - never an 
   (served - a Cloudflare cache miss - and not_found).
 - Histogram `storage_step_duration_seconds{step}` (BRD-400): where the time of a slow call goes - an
   upload's `hash`, `preview`, `bucket_write_original`, `bucket_write_preview` and `database_commit`, and
-  the public host's `bucket_read` (until B2's headers arrive). Compare it with the gRPC call's own
-  duration to see whether B2, the preview or the database is slow.
+  the public host's `bucket_read` (until R2's headers arrive). Compare it with the gRPC call's own
+  duration to see whether R2, the preview or the database is slow.
 - Gauges (`StorageStateMetrics`, read from the database every 60 s by a background service, a scrape
   only reads the last snapshot): `storage_stored_bytes{kind}` and `storage_stored_files{kind}`
-  (`original`, `preview` - all in the bucket, so the sum is what B2 bills), `storage_owners{kind}` (organizations and users with files) and
+  (`original`, `preview` - all in the bucket, so the sum is what R2 bills), `storage_owners{kind}` (organizations and users with files) and
   `storage_usage_bytes` (the owners' usage counters summed - equal to the stored bytes summed unless a
   counter drifted). From the database, not counted in the buckets: exact, and they survive restarts.
 
@@ -258,7 +257,7 @@ two hosts, each behind its own GitHub environment approved by hand - `InternalAp
 `/home/laraue/storage-web-api-host`, compose service `storage-web-api-host`). Set up once by a human, not
 in this repo: both compose services and the nginx site for `storage.laraue.com` (`Laraue.Apps.Infra`), the
 database `laraue_storage` (created by the migrations on first start), the `STORAGE_*` values in the
-server's `.env`, the private B2 bucket and its two keys, the Cloudflare side of `storage.laraue.com` (a
+server's `.env`, the private R2 bucket and its two keys, the Cloudflare side of `storage.laraue.com` (a
 proxied DNS record to the server, a cache rule caching everything on it), and this repo's GitHub
 environments/secrets (`SSH_*`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` for deploy notifications,
 `NUGET_USER` for publishing).

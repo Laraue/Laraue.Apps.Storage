@@ -30,7 +30,7 @@ public static class ServiceCollectionExtensions
 
             builder.AddValidatedOptions<StorageOptions>("Storage");
 
-            // Originals and previews go to the B2 bucket. Bucket:LocalDirectory (tests) keeps them in a folder
+            // Originals and previews go to the R2 bucket. Bucket:LocalDirectory (tests) keeps them in a folder
             // instead, with no credentials needed; it's never set in production.
             var localBucketDirectory = builder.Configuration["Bucket:LocalDirectory"];
             if (string.IsNullOrEmpty(localBucketDirectory))

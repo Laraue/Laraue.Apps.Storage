@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 namespace Laraue.Apps.Storage.IntegrationTests;
 
 /// <summary>
-/// The upload request is built without a bucket. Writes and deletes against a real B2 bucket aren't covered here.
+/// The upload request is built without a bucket. Writes and deletes against a real R2 bucket aren't covered here.
 /// </summary>
 public class S3FileBucketTests
 {
@@ -13,8 +13,8 @@ public class S3FileBucketTests
     {
         using var bucket = new S3FileBucket(Options.Create(new FileBucketOptions
         {
-            ServiceUrl = "https://s3.eu-central-003.backblazeb2.com",
-            Region = "eu-central-003",
+            ServiceUrl = "https://account.r2.cloudflarestorage.com",
+            Region = "auto",
             BucketName = "laraue-files",
             KeyId = "key-id",
             ApplicationKey = "application-key",

@@ -3,21 +3,21 @@ using System.ComponentModel.DataAnnotations;
 namespace Laraue.Apps.Storage.Services.Buckets;
 
 /// <summary>
-/// The bucket originals are kept in (section <c>Bucket</c>): a Backblaze B2 bucket of its own, separate from the
-/// restic backup bucket, reached through the S3-compatible API with an application key limited to this bucket. The
-/// key needs to list and delete files too: <see cref="S3FileBucket.Delete"/> removes every version.
+/// The bucket originals are kept in (section <c>Bucket</c>): a Cloudflare R2 bucket of its own (BRD-400), separate
+/// from the restic backup bucket, reached through the S3-compatible API with an access key limited to this bucket.
+/// The internal host's key needs to write and delete files, the public host's only to read.
 /// </summary>
 public class FileBucketOptions
 {
     /// <summary>
-    /// The S3 endpoint, e.g. <c>https://s3.eu-central-003.backblazeb2.com</c>.
+    /// The S3 endpoint, e.g. <c>https://&lt;account id&gt;.r2.cloudflarestorage.com</c>.
     /// </summary>
     [Required]
     [Url]
     public required string ServiceUrl { get; set; }
 
     /// <summary>
-    /// The region in <see cref="ServiceUrl"/>, e.g. <c>eu-central-003</c>; requests are signed for it.
+    /// The region requests are signed for: <c>auto</c> for R2.
     /// </summary>
     [Required]
     public required string Region { get; set; }

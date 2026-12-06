@@ -1,7 +1,7 @@
 # Laraue.Apps.Storage
 
 Internal file storage service for the Laraue.* apps. Every consuming app (`Laraue Boards` first) keeps
-its users' uploaded files here over internal gRPC, in a private Backblaze B2 bucket (S3 API): originals and the
+its users' uploaded files here over internal gRPC, in a private Cloudflare R2 bucket (S3 API): originals and the
 image previews made from them. The service counts each owner's usage and checks it against the limit
 the caller passes; the limits themselves stay in the calling app. See [AGENTS.md](AGENTS.md) for the
 design and what's deliberately *not* built yet.
