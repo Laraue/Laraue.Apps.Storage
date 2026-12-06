@@ -118,7 +118,9 @@ public sealed class FilesService(
         if (data.QuotaBytes < 0)
             throw new StorageValidationException(Errors.QuotaNegative);
 
-        var contentHash = Convert.ToHexStringLower(SHA256.HashData(data.Content));
+        string contentHash;
+        using (metrics.TimeStep(StorageMetrics.Steps.Hash))
+            contentHash = Convert.ToHexStringLower(SHA256.HashData(data.Content));
 
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         var owner = await LockOwner(serviceId, data.Owner, cancellationToken);
@@ -147,7 +149,9 @@ public sealed class FilesService(
                 Deduplicated: true);
         }
 
-        var preview = previewMaker.TryMake(data.Content);
+        byte[]? preview;
+        using (metrics.TimeStep(StorageMetrics.Steps.Preview))
+            preview = previewMaker.TryMake(data.Content);
         var requiredBytes = data.Content.Length + (preview?.Length ?? 0);
 
         if (data.QuotaBytes is { } quota && owner.UsageBytes + requiredBytes > quota)
@@ -193,11 +197,11 @@ public sealed class FilesService(
         }
 
         FileReference newReference;
-        await WriteContent(original, data.Content, cancellationToken);
+        await WriteContent(original, data.Content, StorageMetrics.Steps.BucketWriteOriginal, cancellationToken);
         try
         {
             if (previewFile is not null)
-                await WriteContent(previewFile, preview!, cancellationToken);
+                await WriteContent(previewFile, preview!, StorageMetrics.Steps.BucketWritePreview, cancellationToken);
 
             context.StoredFiles.Add(original);
             if (previewFile is not null)
@@ -206,8 +210,11 @@ public sealed class FilesService(
             newReference = AddPendingReference(original.Id, now);
 
             owner.UsageBytes += requiredBytes;
-            await context.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            using (metrics.TimeStep(StorageMetrics.Steps.DatabaseCommit))
+            {
+                await context.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
         }
         catch
         {
@@ -473,10 +480,11 @@ public sealed class FilesService(
         return new ReferenceDeleteResult(true, owner.UsageBytes);
     }
 
-    private async Task WriteContent(StoredFile file, byte[] content, CancellationToken cancellationToken)
+    private async Task WriteContent(StoredFile file, byte[] content, string step, CancellationToken cancellationToken)
     {
         try
         {
+            using var timer = metrics.TimeStep(step);
             using var stream = new MemoryStream(content, writable: false);
             var headers = new FileObjectHeaders(
                 file.ContentType,

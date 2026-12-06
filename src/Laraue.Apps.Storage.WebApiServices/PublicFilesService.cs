@@ -20,7 +20,11 @@ public sealed class PublicFilesService(IFileBucket bucket, StorageMetrics metric
 {
     public async Task<FileObject?> OpenAsync(Guid fileId, CancellationToken cancellationToken)
     {
-        var file = await bucket.Read(FilesService.GetStorageKey(fileId), cancellationToken);
+        // Until the object's headers arrive, i.e. before the first byte is streamed to the caller.
+        FileObject? file;
+        using (metrics.TimeStep(StorageMetrics.Steps.BucketRead))
+            file = await bucket.Read(FilesService.GetStorageKey(fileId), cancellationToken);
+
         metrics.RecordPublicRead(file is null
             ? StorageMetrics.PublicReadResults.NotFound
             : StorageMetrics.PublicReadResults.Served);
