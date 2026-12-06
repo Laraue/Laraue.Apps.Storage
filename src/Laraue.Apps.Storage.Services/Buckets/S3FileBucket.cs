@@ -6,17 +6,20 @@ using Microsoft.Extensions.Options;
 namespace Laraue.Apps.Storage.Services.Buckets;
 
 /// <summary>
-/// <see cref="IFileBucket"/> over the S3-compatible API of a Backblaze B2 bucket (<see cref="FileBucketOptions"/>).
+/// <see cref="IFileBucket"/> over the S3-compatible API of a Backblaze B2 or Cloudflare R2 bucket
+/// (<see cref="FileBucketOptions"/>).
 /// </summary>
 public sealed class S3FileBucket : IFileBucket, IDisposable
 {
     private readonly AmazonS3Client _client;
     private readonly string _bucketName;
+    private readonly bool _keepsVersions;
 
     public S3FileBucket(IOptions<FileBucketOptions> options)
     {
         var value = options.Value;
         _bucketName = value.BucketName;
+        _keepsVersions = value.KeepsVersions;
         _client = new AmazonS3Client(
             new BasicAWSCredentials(value.KeyId, value.ApplicationKey),
             new AmazonS3Config
@@ -80,6 +83,13 @@ public sealed class S3FileBucket : IFileBucket, IDisposable
 
     public async Task Delete(string key, CancellationToken cancellationToken)
     {
+        if (!_keepsVersions)
+        {
+            // R2 has no versions and doesn't list them: a plain delete removes the file.
+            await _client.DeleteObjectAsync(_bucketName, key, cancellationToken);
+            return;
+        }
+
         // A B2 bucket keeps every version by default and DeleteObject without a version only hides the file, so
         // each version is deleted to free the space.
         var versions = await _client.ListVersionsAsync(

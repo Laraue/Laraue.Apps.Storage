@@ -176,7 +176,10 @@ Every file has one public, permanent URL: `{Storage:PublicBaseUrl}/{key}`, i.e.
   to this bucket: the internal host's needs write, **list and delete** (B2 keeps every version of a file
   by default, and a plain
   `DeleteObject` only hides it (still stored and billed), so `S3FileBucket.Delete` lists and deletes
-  each version); the public host's only reads.
+  each version); the public host's only reads. Cloudflare R2 (BRD-400) works the same way through the S3
+  API (endpoint `https://<account>.r2.cloudflarestorage.com`, region `auto`), but has no versions and
+  doesn't list them: set `Bucket:KeepsVersions` to `false` (`STORAGE_BUCKET_KEEPS_VERSIONS` in the Infra
+  `.env`, default true) and `Delete` is a plain `DeleteObject`.
 - The SDK's default CRC checksum headers are turned off (`WHEN_REQUIRED`) and payloads are signed in
   one piece (`UseChunkEncoding = false`), for S3-compatible APIs that don't take them.
 - Writes happen before the database commit, deletes after it: a failure leaves unused bytes behind

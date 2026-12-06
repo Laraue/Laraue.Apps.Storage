@@ -3,9 +3,10 @@ using System.ComponentModel.DataAnnotations;
 namespace Laraue.Apps.Storage.Services.Buckets;
 
 /// <summary>
-/// The bucket originals are kept in (section <c>Bucket</c>): a Backblaze B2 bucket of its own, separate from the
-/// restic backup bucket, reached through the S3-compatible API with an application key limited to this bucket. The
-/// key needs to list and delete files too: <see cref="S3FileBucket.Delete"/> removes every version.
+/// The bucket originals are kept in (section <c>Bucket</c>): an S3-compatible bucket of its own - Backblaze B2, or
+/// Cloudflare R2 (BRD-400) - separate from the restic backup bucket, with an access key limited to this bucket. The
+/// key needs to delete files too, and to list them while <see cref="KeepsVersions"/> is on:
+/// <see cref="S3FileBucket.Delete"/> removes every version.
 /// </summary>
 public class FileBucketOptions
 {
@@ -36,4 +37,11 @@ public class FileBucketOptions
     /// </summary>
     [Required]
     public required string ApplicationKey { get; set; }
+
+    /// <summary>
+    /// Whether the bucket keeps every version of a file, so that deleting a file means deleting each of its versions.
+    /// B2 does (and DeleteObject alone only hides the file); Cloudflare R2 has no versions and doesn't list them, so
+    /// set it to false there. Default true.
+    /// </summary>
+    public bool KeepsVersions { get; set; } = true;
 }
