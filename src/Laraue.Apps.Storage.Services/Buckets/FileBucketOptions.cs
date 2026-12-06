@@ -40,8 +40,8 @@ public class FileBucketOptions
 
     /// <summary>
     /// Whether the bucket keeps every version of a file, so that deleting a file means deleting each of its versions.
-    /// B2 does (and DeleteObject alone only hides the file); Cloudflare R2 has no versions and doesn't list them, so
-    /// set it to false there. Default true.
+    /// B2 does (and DeleteObject alone only hides the file), so set it to true there; Cloudflare R2 has no versions
+    /// and doesn't list them. Default false: the bucket is R2.
     /// </summary>
-    public bool KeepsVersions { get; set; } = true;
+    public bool KeepsVersions { get; set; }
 }
