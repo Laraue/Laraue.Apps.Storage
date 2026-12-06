@@ -6,20 +6,17 @@ using Microsoft.Extensions.Options;
 namespace Laraue.Apps.Storage.Services.Buckets;
 
 /// <summary>
-/// <see cref="IFileBucket"/> over the S3-compatible API of a Backblaze B2 or Cloudflare R2 bucket
-/// (<see cref="FileBucketOptions"/>).
+/// <see cref="IFileBucket"/> over the S3-compatible API of a Cloudflare R2 bucket (<see cref="FileBucketOptions"/>).
 /// </summary>
 public sealed class S3FileBucket : IFileBucket, IDisposable
 {
     private readonly AmazonS3Client _client;
     private readonly string _bucketName;
-    private readonly bool _keepsVersions;
 
     public S3FileBucket(IOptions<FileBucketOptions> options)
     {
         var value = options.Value;
         _bucketName = value.BucketName;
-        _keepsVersions = value.KeepsVersions;
         _client = new AmazonS3Client(
             new BasicAWSCredentials(value.KeyId, value.ApplicationKey),
             new AmazonS3Config
@@ -27,7 +24,7 @@ public sealed class S3FileBucket : IFileBucket, IDisposable
                 ServiceURL = value.ServiceUrl,
                 AuthenticationRegion = value.Region,
                 ForcePathStyle = true,
-                // B2 doesn't take the CRC checksum headers the SDK sends by default since 2025.
+                // Not the CRC checksum headers the SDK sends by default since 2025: S3-compatible APIs may not take them.
                 RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
                 ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED,
             });
@@ -60,7 +57,7 @@ public sealed class S3FileBucket : IFileBucket, IDisposable
     }
 
     /// <summary>
-    /// The upload request: B2 keeps <c>Content-Type</c>, <c>Content-Disposition</c> and <c>Cache-Control</c> with the
+    /// The upload request: the bucket keeps <c>Content-Type</c>, <c>Content-Disposition</c> and <c>Cache-Control</c> with the
     /// object and answers every download with them.
     /// </summary>
     public PutObjectRequest CreatePutRequest(string key, Stream content, FileObjectHeaders headers)
@@ -83,37 +80,8 @@ public sealed class S3FileBucket : IFileBucket, IDisposable
 
     public async Task Delete(string key, CancellationToken cancellationToken)
     {
-        if (!_keepsVersions)
-        {
-            // R2 has no versions and doesn't list them: a plain delete removes the file.
-            await _client.DeleteObjectAsync(_bucketName, key, cancellationToken);
-            return;
-        }
-
-        // A B2 bucket keeps every version by default and DeleteObject without a version only hides the file, so
-        // each version is deleted to free the space.
-        var versions = await _client.ListVersionsAsync(
-            new ListVersionsRequest
-            {
-                BucketName = _bucketName,
-                Prefix = key,
-            },
-            cancellationToken);
-
-        foreach (var version in versions.Versions ?? [])
-        {
-            if (version.Key != key)
-                continue;
-
-            await _client.DeleteObjectAsync(
-                new DeleteObjectRequest
-                {
-                    BucketName = _bucketName,
-                    Key = key,
-                    VersionId = version.VersionId,
-                },
-                cancellationToken);
-        }
+        // R2 has no object versions: a plain delete removes the file.
+        await _client.DeleteObjectAsync(_bucketName, key, cancellationToken);
     }
 
     public void Dispose()

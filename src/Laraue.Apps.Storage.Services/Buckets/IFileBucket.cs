@@ -1,7 +1,7 @@
 namespace Laraue.Apps.Storage.Services.Buckets;
 
 /// <summary>
-/// Where file bytes are kept, originals and previews alike: <see cref="S3FileBucket"/> (a private B2 bucket) in
+/// Where file bytes are kept, originals and previews alike: <see cref="S3FileBucket"/> (a private R2 bucket) in
 /// production, <see cref="LocalFileBucket"/> in tests. The internal host writes and deletes; the public web host
 /// reads (with a read-only key) and streams files to Cloudflare, which caches them.
 /// </summary>

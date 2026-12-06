@@ -11,7 +11,7 @@ namespace Laraue.Apps.Storage.Services;
 /// <summary>
 /// Gauges of what is stored now, read from the database (exact, and surviving a restart, unlike counting in the
 /// buckets): <c>storage_stored_bytes{kind}</c> and <c>storage_stored_files{kind}</c> (original, preview - all in
-/// the B2 bucket, so their sum is what B2 bills), <c>storage_owners{kind}</c> (organizations and users
+/// the R2 bucket, so their sum is what R2 bills), <c>storage_owners{kind}</c> (organizations and users
 /// that have files) and <c>storage_usage_bytes</c> (the owners' usage counters summed - it should equal the total
 /// stored bytes; a difference means a counter drifted). Registered by <c>InternalApiHost</c> only; refreshed in the
 /// background every <see cref="RefreshInterval"/>, a scrape only reads the last snapshot.
