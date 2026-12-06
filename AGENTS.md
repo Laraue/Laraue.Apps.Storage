@@ -228,6 +228,10 @@ conventions as Feedback/Identity/Billing: labels are low-cardinality - never an 
   `storage_bucket_failures_total{operation}` (write, delete) - the Infra alert on bucket errors
   watches the latter. The public host (its own `/_metrics`) counts `storage_public_reads_total{result}`
   (served - a Cloudflare cache miss - and not_found).
+- Histogram `storage_step_duration_seconds{step}` (BRD-400): where the time of a slow call goes - an
+  upload's `hash`, `preview`, `bucket_write_original`, `bucket_write_preview` and `database_commit`, and
+  the public host's `bucket_read` (until B2's headers arrive). Compare it with the gRPC call's own
+  duration to see whether B2, the preview or the database is slow.
 - Gauges (`StorageStateMetrics`, read from the database every 60 s by a background service, a scrape
   only reads the last snapshot): `storage_stored_bytes{kind}` and `storage_stored_files{kind}`
   (`original`, `preview` - all in the bucket, so the sum is what B2 bills), `storage_owners{kind}` (organizations and users with files) and
